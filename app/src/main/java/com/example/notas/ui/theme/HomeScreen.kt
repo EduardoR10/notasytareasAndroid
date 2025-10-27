@@ -1,4 +1,4 @@
-package com.example.notas.ui.theme
+package com.example.notas.ui.home
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -11,36 +11,21 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.graphics.Color
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.notas.data.local.entity.NoteEntity
+import java.time.Instant
 import java.time.LocalDateTime
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.time.format.TextStyle
 import java.util.Locale
-
-// --------------------------- DATA (mock) ---------------------------
-
-data class NoteItem(
-    val id: Long,
-    val title: String,
-    val description: String,
-    val createdAt: LocalDateTime
-)
-
-enum class TaskVisualState { PENDING, DONE, OVERDUE }
-
-data class TaskItem(
-    val id: Long,
-    val title: String,
-    val description: String,
-    val dueAt: LocalDateTime,
-    val state: TaskVisualState
-)
 
 // --------------------------- ROOT SCREEN ---------------------------
 
@@ -50,45 +35,35 @@ fun HomeScreen(
     onAddClick: () -> Unit,
     onSortClick: (tabIndex: Int) -> Unit = {},
     initialTab: Int = 0,
+    vm: HomeViewModel = viewModel()
 ) {
+    val ui = vm.state.collectAsState().value
     var selectedTab by remember { mutableStateOf(initialTab) }      // 0 Notas, 1 Tareas
-    var query by remember { mutableStateOf("") }
+    var query by remember { mutableStateOf(ui.query) }
 
-    // Demo data (reemplaza con Room más adelante)
-    val demoNotes = remember {
-        listOf(
-            NoteItem(1, "Nota 1", "Descripción nota 1",
-                LocalDateTime.now().minusDays(1).withHour(5).withMinute(2)),
-            NoteItem(2, "Nota 2", "Descripción nota 2",
-                LocalDateTime.now().minusDays(0).withHour(6).withMinute(12)),
-            NoteItem(3, "Nota 3", "Descripción nota 3",
-                LocalDateTime.now().plusDays(1).withHour(23).withMinute(59)),
-            NoteItem(4, "Nota 4", "Descripción nota 4",
-                LocalDateTime.now().withHour(11).withMinute(59))
-        )
+    // Convertimos datos de Room (NoteEntity) a modelos de UI para pintar
+    val notes = remember(ui.notes, query) {
+        ui.notes
+            .map { it.toNoteItem() }
+            .filter { filterNote(it, query) }
+            .sortedByDescending { it.createdAt }    // Notas: por creación desc
     }
-    val demoTasks = remember {
-        listOf(
-            TaskItem(1, "Tarea 1", "Descripción tarea 1",
-                LocalDateTime.now().minusDays(1), TaskVisualState.DONE),
-            TaskItem(2, "Tarea 2", "Descripción tarea 2",
-                LocalDateTime.now().minusHours(3), TaskVisualState.OVERDUE),
-            TaskItem(3, "Tarea 3", "Descripción tarea 3",
-                LocalDateTime.now().plusDays(1).withHour(23).withMinute(59), TaskVisualState.PENDING),
-            TaskItem(4, "Tarea 4", "Descripción tarea 4",
-                LocalDateTime.now().plusDays(3).withHour(23).withMinute(59), TaskVisualState.PENDING)
-        )
+
+    val tasks = remember(ui.tasks, query) {
+        ui.tasks
+            .map { it.toTaskItem() }
+            .filter { filterTask(it, query) }
+            .sortedWith(compareBy<TaskItem> { it.state != TaskVisualState.PENDING }   // pendientes primero
+                .thenBy { it.dueAt })                                                 // Tareas: por vencimiento asc
     }
 
     Scaffold(
         floatingActionButton = {
             FloatingActionButton(
                 onClick = onAddClick,
-                containerColor = Color(0xFF99D6FF),        // azul suave como en tu mockup
+                containerColor = Color(0xFF99D6FF),
                 contentColor = Color.White
-            ) {
-                Icon(Icons.Rounded.Add, contentDescription = "Agregar")
-            }
+            ) { Icon(Icons.Rounded.Add, contentDescription = "Agregar") }
         }
     ) { inner ->
         Column(
@@ -106,9 +81,11 @@ fun HomeScreen(
             // Search
             SearchBar(
                 value = query,
-                onValueChange = { query = it },
-                placeholder = if (selectedTab == 0)
-                    "Search" else "Search"
+                onValueChange = {
+                    query = it
+                    vm.setQuery(it)
+                },
+                placeholder = "Buscar por título o descripción…"
             )
 
             // Tabs
@@ -131,16 +108,57 @@ fun HomeScreen(
             Spacer(Modifier.height(8.dp))
 
             if (selectedTab == 0) {
-                NotesList(
-                    notes = demoNotes.filter { filterNote(it, query) }
-                )
+                NotesList(notes = notes)
             } else {
-                TasksList(
-                    tasks = demoTasks.filter { filterTask(it, query) }
-                )
+                TasksList(tasks = tasks)
             }
         }
     }
+}
+
+// --------------------------- MODELOS UI ---------------------------
+
+data class NoteItem(
+    val id: Long,
+    val title: String,
+    val description: String,
+    val createdAt: LocalDateTime
+)
+
+enum class TaskVisualState { PENDING, DONE, OVERDUE }
+
+data class TaskItem(
+    val id: Long,
+    val title: String,
+    val description: String,
+    val dueAt: LocalDateTime,
+    val state: TaskVisualState
+)
+
+// Mapeos desde Room
+private fun NoteEntity.toNoteItem(): NoteItem =
+    NoteItem(
+        id = id,
+        title = title,
+        description = description,
+        createdAt = LocalDateTime.ofInstant(createdAt, ZoneId.systemDefault())
+    )
+
+private fun NoteEntity.toTaskItem(): TaskItem {
+    val state = when {
+        done -> TaskVisualState.DONE
+        dueAt != null && dueAt < Instant.now() -> TaskVisualState.OVERDUE
+        else -> TaskVisualState.PENDING
+    }
+    return TaskItem(
+        id = id,
+        title = title,
+        description = description,
+        dueAt = (dueAt ?: Instant.now()).let {
+            LocalDateTime.ofInstant(it, ZoneId.systemDefault())
+        },
+        state = state
+    )
 }
 
 // --------------------------- COMPONENTS ---------------------------
@@ -177,13 +195,10 @@ private fun SearchBar(
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
-        modifier = Modifier
-            .fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth(),
         placeholder = { Text(placeholder) },
         singleLine = true,
-        trailingIcon = {
-            Icon(Icons.Rounded.Search, contentDescription = null)
-        }
+        trailingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) }
     )
     Spacer(Modifier.height(10.dp))
 }
@@ -192,6 +207,12 @@ private fun SearchBar(
 
 @Composable
 private fun NotesList(notes: List<NoteItem>) {
+    if (notes.isEmpty()) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Text("Aún no hay notas", style = MaterialTheme.typography.bodyMedium)
+        }
+        return
+    }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -234,7 +255,6 @@ private fun NoteCard(note: NoteItem) {
             }
             Spacer(Modifier.width(12.dp))
             Column(horizontalAlignment = Alignment.End) {
-                // Fecha en dos líneas (dd MMM / HH:mm) y en itálica
                 val (line1, line2) = dateTwoLines(note.createdAt)
                 Text(line1, style = MaterialTheme.typography.bodyMedium, fontStyle = FontStyle.Italic)
                 Text(line2, style = MaterialTheme.typography.bodyMedium, fontStyle = FontStyle.Italic)
@@ -247,6 +267,12 @@ private fun NoteCard(note: NoteItem) {
 
 @Composable
 private fun TasksList(tasks: List<TaskItem>) {
+    if (tasks.isEmpty()) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Text("Aún no hay tareas", style = MaterialTheme.typography.bodyMedium)
+        }
+        return
+    }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -262,7 +288,7 @@ private fun TasksList(tasks: List<TaskItem>) {
 private fun TaskCard(task: TaskItem) {
     val statusColor = when (task.state) {
         TaskVisualState.DONE -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f)
-        TaskVisualState.OVERDUE -> Color(0xFFD32F2F) // rojo para "Vencida"
+        TaskVisualState.OVERDUE -> Color(0xFFD32F2F)
         TaskVisualState.PENDING -> MaterialTheme.colorScheme.onSurface
     }
 
@@ -328,14 +354,12 @@ private fun TaskCard(task: TaskItem) {
 // --------------------------- HELPERS ---------------------------
 
 private fun dateTwoLines(dt: LocalDateTime): Pair<String, String> {
-    // ej: "30 Sep" / "05:02"
     val line1 = dt.format(DateTimeFormatter.ofPattern("d MMM", Locale.getDefault()))
     val line2 = dt.format(DateTimeFormatter.ofPattern("HH:mm", Locale.getDefault()))
     return line1 to line2
 }
 
 private fun dueTwoLines(dt: LocalDateTime): Pair<String, String> {
-    // Para tareas: "Hoy" / "11:59", "Mañana" / "23:59", o "Lunes" / "23:59"
     val now = LocalDateTime.now()
     val sameDay = dt.toLocalDate() == now.toLocalDate()
     val tomorrow = dt.toLocalDate() == now.toLocalDate().plusDays(1)
