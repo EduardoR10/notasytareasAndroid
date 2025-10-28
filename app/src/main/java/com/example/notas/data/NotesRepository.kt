@@ -27,5 +27,14 @@ class NotesRepository(context: Context) {
         )
         return dao.insert(entity)
     }
+
+    suspend fun getById(id: Long) = dao.getById(id)
+
+    suspend fun setDone(id: Long, done: Boolean) {
+        val current = dao.getById(id) ?: return
+        dao.update(current.copy(done = done))
+    }
+
+
 }
 

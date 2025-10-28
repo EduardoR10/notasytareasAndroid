@@ -23,10 +23,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
+import com.example.notas.R
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
@@ -61,13 +63,14 @@ fun EditScreen(
         }
     }
 
-
     Scaffold(
         topBar = {
             CenterAlignedTopAppBar(
-                title = { Text("Nueva Nota/Tarea") },
+                title = { Text(stringResource(R.string.new_note_task)) },
                 navigationIcon = {
-                    IconButton(onClick = onBack) { Icon(Icons.Rounded.ArrowBack, null) }
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.Rounded.ArrowBack, contentDescription = stringResource(R.string.back))
+                    }
                 }
             )
         },
@@ -88,7 +91,11 @@ fun EditScreen(
                     contentColor = Color.White
                 )
             ) {
-                Text("Guardar", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text(
+                    stringResource(R.string.save),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold
+                )
             }
         }
     ) { inner ->
@@ -98,17 +105,20 @@ fun EditScreen(
                 .padding(horizontal = 16.dp, vertical = 8.dp)
                 .fillMaxSize()
         ) {
-            Text("Título", style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.title_), style = MaterialTheme.typography.titleMedium)
             OutlinedTextField(
-                value = title, onValueChange = { title = it },
-                singleLine = true, modifier = Modifier.fillMaxWidth()
+                value = title,
+                onValueChange = { title = it },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
             )
 
             Spacer(Modifier.height(12.dp))
 
-            Text("Descripción", style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.description), style = MaterialTheme.typography.titleMedium)
             OutlinedTextField(
-                value = description, onValueChange = { description = it },
+                value = description,
+                onValueChange = { description = it },
                 minLines = 5,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -119,28 +129,36 @@ fun EditScreen(
 
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Column(Modifier.weight(1f)) {
-                    Text("Fecha", style = MaterialTheme.typography.titleMedium)
+                    Text(stringResource(R.string.date), style = MaterialTheme.typography.titleMedium)
                     OutlinedTextField(
-                        value = date?.format(DateTimeFormatter.ofPattern("dd/MM/yyyy")) ?: "dd/mm/aaaa",
+                        value = date?.format(DateTimeFormatter.ofPattern("dd/MM/yyyy"))
+                            ?: stringResource(R.string.date_placeholder),
                         onValueChange = {},
                         readOnly = true,
                         trailingIcon = {
                             IconButton(onClick = { showDatePicker = true }) {
-                                Icon(Icons.Rounded.CalendarMonth, contentDescription = null)
+                                Icon(
+                                    Icons.Rounded.CalendarMonth,
+                                    contentDescription = stringResource(R.string.pick_date)
+                                )
                             }
                         },
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
                 Column(Modifier.weight(1f)) {
-                    Text("Hora", style = MaterialTheme.typography.titleMedium)
+                    Text(stringResource(R.string.time), style = MaterialTheme.typography.titleMedium)
                     OutlinedTextField(
-                        value = time?.let { "%02d:%02d".format(it.hour, it.minute) } ?: "-- : --",
+                        value = time?.let { "%02d:%02d".format(it.hour, it.minute) }
+                            ?: stringResource(R.string.time_placeholder),
                         onValueChange = {},
                         readOnly = true,
                         trailingIcon = {
                             IconButton(onClick = { showTimePicker = true }) {
-                                Icon(Icons.Rounded.AccessTime, contentDescription = null)
+                                Icon(
+                                    Icons.Rounded.AccessTime,
+                                    contentDescription = stringResource(R.string.pick_time)
+                                )
                             }
                         },
                         modifier = Modifier.fillMaxWidth()
@@ -150,7 +168,7 @@ fun EditScreen(
 
             Spacer(Modifier.height(12.dp))
 
-            Text("Archivos", style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.attachments), style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(6.dp))
 
             LazyVerticalGrid(
@@ -174,7 +192,7 @@ fun EditScreen(
             OutlinedButton(
                 onClick = { pickFiles.launch(arrayOf("image/*", "video/*", "audio/*")) },
                 modifier = Modifier.fillMaxWidth()
-            ) { Text("Adjuntar archivos") }
+            ) { Text(stringResource(R.string.attach_files)) }
 
             Spacer(Modifier.height(80.dp))
         }
@@ -191,10 +209,10 @@ fun EditScreen(
                         date = Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()).toLocalDate()
                     }
                     showDatePicker = false
-                }) { Text("OK") }
+                }) { Text(stringResource(R.string.ok)) }
             },
             dismissButton = {
-                TextButton(onClick = { showDatePicker = false }) { Text("Cancelar") }
+                TextButton(onClick = { showDatePicker = false }) { Text(stringResource(R.string.cancel)) }
             }
         ) { DatePicker(state = state) }
     }
@@ -238,16 +256,22 @@ private fun AttachmentTile(att: EditAttachment, onRemove: () -> Unit) {
                 )
             }
             isVideo -> {
-                Icon(Icons.Rounded.PlayCircle, null,
-                    modifier = Modifier.size(48.dp).align(Alignment.Center))
+                Icon(
+                    Icons.Rounded.PlayCircle,
+                    contentDescription = stringResource(R.string.video),
+                    modifier = Modifier.size(48.dp).align(Alignment.Center)
+                )
             }
             else -> {
-                Icon(Icons.Rounded.InsertDriveFile, null,
-                    modifier = Modifier.size(40.dp).align(Alignment.Center))
+                Icon(
+                    Icons.Rounded.InsertDriveFile,
+                    contentDescription = stringResource(R.string.file),
+                    modifier = Modifier.size(40.dp).align(Alignment.Center)
+                )
             }
         }
         IconButton(onClick = onRemove, modifier = Modifier.align(Alignment.TopEnd)) {
-            Icon(Icons.Rounded.Delete, contentDescription = "Eliminar")
+            Icon(Icons.Rounded.Delete, contentDescription = stringResource(R.string.delete))
         }
     }
 }
@@ -261,13 +285,15 @@ private fun TimePickerDialog(
     val state = rememberTimePickerState(is24Hour = true)
     AlertDialog(
         onDismissRequest = onDismissRequest,
-        title = { Text("Seleccionar hora") },
+        title = { Text(stringResource(R.string.select_time)) },
         text = { TimePicker(state = state, modifier = Modifier.padding(top = 8.dp)) },
         confirmButton = {
-            TextButton(onClick = { onConfirm(state.hour, state.minute) }) { Text("OK") }
+            TextButton(onClick = { onConfirm(state.hour, state.minute) }) {
+                Text(stringResource(R.string.ok))
+            }
         },
         dismissButton = {
-            TextButton(onClick = onDismissRequest) { Text("Cancelar") }
+            TextButton(onClick = onDismissRequest) { Text(stringResource(R.string.cancel)) }
         }
     )
 }

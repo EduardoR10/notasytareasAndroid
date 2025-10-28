@@ -1,5 +1,6 @@
 package com.example.notas.ui.home
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -12,12 +13,14 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.notas.R
 import com.example.notas.data.local.entity.NoteEntity
 import java.time.Instant
 import java.time.LocalDateTime
@@ -35,6 +38,7 @@ fun HomeScreen(
     onAddClick: () -> Unit,
     onSortClick: (tabIndex: Int) -> Unit = {},
     initialTab: Int = 0,
+    onOpen: (Long) -> Unit,
     vm: HomeViewModel = viewModel()
 ) {
     val ui = vm.state.collectAsState().value
@@ -46,15 +50,17 @@ fun HomeScreen(
         ui.notes
             .map { it.toNoteItem() }
             .filter { filterNote(it, query) }
-            .sortedByDescending { it.createdAt }    // Notas: por creación desc
+            .sortedByDescending { it.createdAt }
     }
 
     val tasks = remember(ui.tasks, query) {
         ui.tasks
             .map { it.toTaskItem() }
             .filter { filterTask(it, query) }
-            .sortedWith(compareBy<TaskItem> { it.state != TaskVisualState.PENDING }   // pendientes primero
-                .thenBy { it.dueAt })                                                 // Tareas: por vencimiento asc
+            .sortedWith(
+                compareBy<TaskItem> { it.state != TaskVisualState.PENDING }
+                    .thenBy { it.dueAt }
+            )
     }
 
     Scaffold(
@@ -63,7 +69,12 @@ fun HomeScreen(
                 onClick = onAddClick,
                 containerColor = Color(0xFF99D6FF),
                 contentColor = Color.White
-            ) { Icon(Icons.Rounded.Add, contentDescription = "Agregar") }
+            ) {
+                Icon(
+                    Icons.Rounded.Add,
+                    contentDescription = stringResource(R.string.add)
+                )
+            }
         }
     ) { inner ->
         Column(
@@ -74,7 +85,7 @@ fun HomeScreen(
         ) {
             // Header + sort
             HeaderWithSort(
-                title = if (selectedTab == 0) "Notas" else "Tareas",
+                title = if (selectedTab == 0) stringResource(R.string.notes) else stringResource(R.string.tasks),
                 onSortClick = { onSortClick(selectedTab) }
             )
 
@@ -85,7 +96,7 @@ fun HomeScreen(
                     query = it
                     vm.setQuery(it)
                 },
-                placeholder = "Buscar por título o descripción…"
+                placeholder = stringResource(R.string.search_placeholder)
             )
 
             // Tabs
@@ -96,21 +107,21 @@ fun HomeScreen(
                 Tab(
                     selected = selectedTab == 0,
                     onClick = { selectedTab = 0 },
-                    text = { Text(text = "Notas") }
+                    text = { Text(text = stringResource(R.string.notes)) }
                 )
                 Tab(
                     selected = selectedTab == 1,
                     onClick = { selectedTab = 1 },
-                    text = { Text(text = "Tareas") }
+                    text = { Text(text = stringResource(R.string.tasks)) }
                 )
             }
 
             Spacer(Modifier.height(8.dp))
 
             if (selectedTab == 0) {
-                NotesList(notes = notes)
+                NotesList(notes = notes, onOpen = onOpen)
             } else {
-                TasksList(tasks = tasks)
+                TasksList(tasks = tasks, onOpen = onOpen)
             }
         }
     }
@@ -178,7 +189,10 @@ private fun HeaderWithSort(
             modifier = Modifier.weight(1f)
         )
         IconButton(onClick = onSortClick) {
-            Icon(Icons.Rounded.SwapVert, contentDescription = "Ordenar")
+            Icon(
+                Icons.Rounded.SwapVert,
+                contentDescription = stringResource(R.string.order)
+            )
         }
     }
     Divider()
@@ -206,10 +220,10 @@ private fun SearchBar(
 // --------------------------- NOTES ---------------------------
 
 @Composable
-private fun NotesList(notes: List<NoteItem>) {
+private fun NotesList(notes: List<NoteItem>, onOpen: (Long) -> Unit) {
     if (notes.isEmpty()) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text("Aún no hay notas", style = MaterialTheme.typography.bodyMedium)
+            Text(stringResource(R.string.no_notes), style = MaterialTheme.typography.bodyMedium)
         }
         return
     }
@@ -219,14 +233,17 @@ private fun NotesList(notes: List<NoteItem>) {
         contentPadding = PaddingValues(bottom = 96.dp)
     ) {
         items(notes, key = { it.id }) { note ->
-            NoteCard(note = note)
+            NoteCard(note = note, onOpen = onOpen)
         }
     }
 }
 
 @Composable
-private fun NoteCard(note: NoteItem) {
+private fun NoteCard(note: NoteItem, onOpen: (Long) -> Unit) {
     Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onOpen(note.id) },
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceVariant
         ),
@@ -266,10 +283,10 @@ private fun NoteCard(note: NoteItem) {
 // --------------------------- TASKS ---------------------------
 
 @Composable
-private fun TasksList(tasks: List<TaskItem>) {
+private fun TasksList(tasks: List<TaskItem>, onOpen: (Long) -> Unit) {
     if (tasks.isEmpty()) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text("Aún no hay tareas", style = MaterialTheme.typography.bodyMedium)
+            Text(stringResource(R.string.no_tasks), style = MaterialTheme.typography.bodyMedium)
         }
         return
     }
@@ -279,13 +296,13 @@ private fun TasksList(tasks: List<TaskItem>) {
         contentPadding = PaddingValues(bottom = 96.dp)
     ) {
         items(tasks, key = { it.id }) { task ->
-            TaskCard(task = task)
+            TaskCard(task = task, onOpen = onOpen)
         }
     }
 }
 
 @Composable
-private fun TaskCard(task: TaskItem) {
+private fun TaskCard(task: TaskItem, onOpen: (Long) -> Unit) {
     val statusColor = when (task.state) {
         TaskVisualState.DONE -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f)
         TaskVisualState.OVERDUE -> Color(0xFFD32F2F)
@@ -293,6 +310,9 @@ private fun TaskCard(task: TaskItem) {
     }
 
     Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onOpen(task.id) },
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceVariant
         ),
@@ -324,7 +344,7 @@ private fun TaskCard(task: TaskItem) {
                 when (task.state) {
                     TaskVisualState.DONE -> {
                         Text(
-                            "Cumplida",
+                            stringResource(R.string.done),
                             color = statusColor,
                             style = MaterialTheme.typography.titleMedium,
                             fontStyle = FontStyle.Italic,
@@ -333,7 +353,7 @@ private fun TaskCard(task: TaskItem) {
                     }
                     TaskVisualState.OVERDUE -> {
                         Text(
-                            "Vencida",
+                            stringResource(R.string.overdue),
                             color = statusColor,
                             style = MaterialTheme.typography.titleMedium,
                             fontStyle = FontStyle.Italic,
@@ -359,14 +379,15 @@ private fun dateTwoLines(dt: LocalDateTime): Pair<String, String> {
     return line1 to line2
 }
 
+@Composable
 private fun dueTwoLines(dt: LocalDateTime): Pair<String, String> {
     val now = LocalDateTime.now()
     val sameDay = dt.toLocalDate() == now.toLocalDate()
     val tomorrow = dt.toLocalDate() == now.toLocalDate().plusDays(1)
 
     val dayLabel = when {
-        sameDay -> "Hoy"
-        tomorrow -> "Mañana"
+        sameDay -> stringResource(R.string.today)
+        tomorrow -> stringResource(R.string.tomorrow)
         else -> dt.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.getDefault())
     }
     val hour = dt.format(DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT))
