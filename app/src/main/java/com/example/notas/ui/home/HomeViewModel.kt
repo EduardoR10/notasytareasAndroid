@@ -32,4 +32,8 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     fun setQuery(q: String) {
         _state.update { it.copy(query = q) }
     }
+
+    fun completeTask(id: Long) {
+        viewModelScope.launch { repo.setDone(id, true) }
+    }
 }

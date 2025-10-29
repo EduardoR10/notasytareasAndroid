@@ -59,6 +59,7 @@ dependencies {
     // Compose BOM (versionado desde tu catalog)
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.ui)
+    implementation(libs.androidx.compose.runtime.saveable)
     androidTestImplementation(platform(libs.androidx.compose.bom))
 
     implementation(libs.androidx.compose.ui)

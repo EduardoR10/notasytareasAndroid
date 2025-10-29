@@ -21,8 +21,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         setContent {
             NotasTheme {
-                val windowSize = calculateWindowSizeClass(this)
-                AppNavHost(windowSizeWidth = windowSize.widthSizeClass)
+                val w = calculateWindowSizeClass(this).widthSizeClass
+                AppNavHost(windowSizeWidth = w)
             }
         }
     }

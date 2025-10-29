@@ -9,7 +9,9 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material3.*
+import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -35,24 +37,24 @@ import java.util.Locale
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
+    windowSizeWidth: WindowWidthSizeClass,     // <-- tamaño de ventana
     onAddClick: () -> Unit,
     onSortClick: (tabIndex: Int) -> Unit = {},
     initialTab: Int = 0,
-    onOpen: (Long) -> Unit,
+    onOpen: (Long) -> Unit,                    // navegación a detalle (modo teléfono)
+    onEdit: (Long) -> Unit = {},               // editar (se usa en pane derecho)
     vm: HomeViewModel = viewModel()
 ) {
     val ui = vm.state.collectAsState().value
     var selectedTab by remember { mutableStateOf(initialTab) }      // 0 Notas, 1 Tareas
     var query by remember { mutableStateOf(ui.query) }
 
-    // Convertimos datos de Room (NoteEntity) a modelos de UI para pintar
     val notes = remember(ui.notes, query) {
         ui.notes
             .map { it.toNoteItem() }
             .filter { filterNote(it, query) }
             .sortedByDescending { it.createdAt }
     }
-
     val tasks = remember(ui.tasks, query) {
         ui.tasks
             .map { it.toTaskItem() }
@@ -62,6 +64,10 @@ fun HomeScreen(
                     .thenBy { it.dueAt }
             )
     }
+
+    val isWide = windowSizeWidth == WindowWidthSizeClass.Medium ||
+            windowSizeWidth == WindowWidthSizeClass.Expanded
+    var selectedId by rememberSaveable(isWide) { mutableStateOf<Long?>(null) }
 
     Scaffold(
         floatingActionButton = {
@@ -118,10 +124,69 @@ fun HomeScreen(
 
             Spacer(Modifier.height(8.dp))
 
-            if (selectedTab == 0) {
-                NotesList(notes = notes, onOpen = onOpen)
+            if (!isWide) {
+                // --- MODO TELÉFONO: solo lista; al tocar, navega a detalle ---
+                if (selectedTab == 0) {
+                    NotesList(notes = notes, onOpen = onOpen)
+                } else {
+                    TasksList(tasks = tasks, onOpen = onOpen)
+                }
             } else {
-                TasksList(tasks = tasks, onOpen = onOpen)
+                // --- MODO TABLET/ANCHO: lista izquierda + detalle derecha ---
+                Row(Modifier.fillMaxSize()) {
+                    // IZQUIERDA: lista
+                    Box(Modifier.weight(1f).fillMaxHeight()) {
+                        if (selectedTab == 0) {
+                            NotesList(notes) { id -> selectedId = id }
+                        } else {
+                            TasksList(tasks) { id -> selectedId = id }
+                        }
+                    }
+                    // Separador vertical
+                    Divider(modifier = Modifier.fillMaxHeight().width(1.dp))
+
+                    // DERECHA: detalle
+                    Box(
+                        modifier = Modifier
+                            .weight(1.2f)
+                            .fillMaxHeight()
+                            .padding(start = 16.dp)
+                    ) {
+                        val sel = selectedId
+                        if (sel == null) {
+                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                Text(
+                                    text = if (selectedTab == 0)
+                                        stringResource(R.string.no_notes)
+                                    else
+                                        stringResource(R.string.no_tasks),
+                                    style = MaterialTheme.typography.bodyMedium
+                                )
+                            }
+                        } else {
+                            if (selectedTab == 0) {
+                                val note = notes.firstOrNull { it.id == sel }
+                                if (note != null) {
+                                    NoteDetailPane(
+                                        note = note,
+                                        onEdit = { onEdit(note.id) },
+                                        onClose = { selectedId = null }
+                                    )
+                                }
+                            } else {
+                                val task = tasks.firstOrNull { it.id == sel }
+                                if (task != null) {
+                                    TaskDetailPane(
+                                        task = task,
+                                        onComplete = { vm.completeTask(task.id) },
+                                        onEdit = { onEdit(task.id) },
+                                        onClose = { selectedId = null }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -217,7 +282,7 @@ private fun SearchBar(
     Spacer(Modifier.height(10.dp))
 }
 
-// --------------------------- NOTES ---------------------------
+// --------------------------- LISTAS ---------------------------
 
 @Composable
 private fun NotesList(notes: List<NoteItem>, onOpen: (Long) -> Unit) {
@@ -279,8 +344,6 @@ private fun NoteCard(note: NoteItem, onOpen: (Long) -> Unit) {
         }
     }
 }
-
-// --------------------------- TASKS ---------------------------
 
 @Composable
 private fun TasksList(tasks: List<TaskItem>, onOpen: (Long) -> Unit) {
@@ -367,6 +430,78 @@ private fun TaskCard(task: TaskItem, onOpen: (Long) -> Unit) {
                     }
                 }
             }
+        }
+    }
+}
+
+// --------------------------- DETAIL PANES (modo dos paneles) ---------------------------
+
+@Composable
+private fun NoteDetailPane(
+    note: NoteItem,
+    onEdit: () -> Unit,
+    onClose: () -> Unit
+) {
+    Column(Modifier.fillMaxSize().padding(16.dp)) {
+        Text(note.title, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(8.dp))
+        Text(note.description, style = MaterialTheme.typography.bodyLarge)
+
+        Spacer(Modifier.height(16.dp))
+        Divider()
+        Spacer(Modifier.height(12.dp))
+        val (l1, l2) = dateTwoLines(note.createdAt)
+        Text("${stringResource(R.string.created)}: $l1 $l2", style = MaterialTheme.typography.bodyMedium)
+
+        Spacer(Modifier.weight(1f))
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+            OutlinedButton(onClick = onEdit, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.edit)) }
+            OutlinedButton(onClick = onClose, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.back)) }
+        }
+    }
+}
+
+@Composable
+private fun TaskDetailPane(
+    task: TaskItem,
+    onComplete: () -> Unit,
+    onEdit: () -> Unit,
+    onClose: () -> Unit
+) {
+    Column(Modifier.fillMaxSize().padding(16.dp)) {
+        Text(task.title, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(8.dp))
+        Text(task.description, style = MaterialTheme.typography.bodyLarge)
+
+        Spacer(Modifier.height(16.dp))
+        Divider()
+        Spacer(Modifier.height(12.dp))
+        val (d1, d2) = dueTwoLines(task.dueAt)
+        Text("${stringResource(R.string.due)}: $d1 $d2", style = MaterialTheme.typography.bodyMedium)
+        Spacer(Modifier.height(8.dp))
+        val statusText = when (task.state) {
+            TaskVisualState.DONE -> stringResource(R.string.done)
+            TaskVisualState.OVERDUE -> stringResource(R.string.overdue)
+            TaskVisualState.PENDING -> stringResource(R.string.pending)
+        }
+        Text("${stringResource(R.string.status)}: $statusText", style = MaterialTheme.typography.bodyMedium)
+
+        Spacer(Modifier.weight(1f))
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+            Button(
+                onClick = onComplete,
+                enabled = task.state != TaskVisualState.DONE,
+                modifier = Modifier.weight(1f)
+            ) {
+                Text(
+                    if (task.state == TaskVisualState.DONE)
+                        stringResource(R.string.done)
+                    else
+                        stringResource(R.string.complete)
+                )
+            }
+            OutlinedButton(onClick = onEdit, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.edit)) }
+            OutlinedButton(onClick = onClose, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.back)) }
         }
     }
 }
