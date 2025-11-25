@@ -12,6 +12,6 @@ object DbProvider {
                 context.applicationContext,
                 AppDatabase::class.java,
                 "notas_db"
-            ).build().also { instance = it }
+            ).fallbackToDestructiveMigration().build().also { instance = it }
         }
 }

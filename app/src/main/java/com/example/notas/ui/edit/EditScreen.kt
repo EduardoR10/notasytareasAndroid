@@ -1,6 +1,8 @@
 package com.example.notas.ui.edit
 
+import android.content.Intent
 import android.net.Uri
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -9,12 +11,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AccessTime
-import androidx.compose.material.icons.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.CalendarMonth
-import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.InsertDriveFile
-import androidx.compose.material.icons.rounded.PlayCircle
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -40,33 +37,59 @@ data class EditAttachment(val uri: Uri, val mime: String)
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun EditScreen(
+    vm: EditViewModel,
     onBack: () -> Unit,
-    onSaved: (title: String, description: String, isTask: Boolean, dueAt: Instant?) -> Unit
+    onSaved: () -> Unit
 ) {
-    var title by remember { mutableStateOf("") }
-    var description by remember { mutableStateOf("") }
-
-    var date by remember { mutableStateOf<LocalDate?>(null) }
-    var time by remember { mutableStateOf<LocalTime?>(null) }
-    var showDatePicker by remember { mutableStateOf(false) }
-    var showTimePicker by remember { mutableStateOf(false) }
-
-    val attachments = remember { mutableStateListOf<EditAttachment>() }
     val context = LocalContext.current
+    val state = vm.uiState.collectAsState().value
+
+    if (state.showAlarmPermissionDialog) {
+        AlertDialog(
+            onDismissRequest = { vm.onPermissionDialogDismissed() },
+            title = { Text("Permiso Requerido") },
+            text = { Text("Para poder establecer recordatorios, la aplicación necesita permiso para programar alarmas. Por favor, actívalo en los ajustes.") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        vm.onPermissionDialogDismissed()
+                        // Abrir los ajustes de la app para el permiso de alarmas
+                        val intent = Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
+                            data = Uri.fromParts("package", context.packageName, null)
+                        }
+                        context.startActivity(intent)
+                    }
+                ) {
+                    Text("Ir a Ajustes")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { vm.onPermissionDialogDismissed() }) {
+                    Text("Cancelar")
+                }
+            }
+        )
+    }
 
     val pickFiles = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenMultipleDocuments()
     ) { uris ->
         uris.forEach { uri ->
             val mime = context.contentResolver.getType(uri) ?: "*/*"
-            attachments.add(EditAttachment(uri, mime))
+            try {
+                val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION
+                context.contentResolver.takePersistableUriPermission(uri, flags)
+            } catch (e: SecurityException) {
+                e.printStackTrace()
+            }
+            vm.addAttachment(uri, mime)
         }
     }
 
     Scaffold(
         topBar = {
             CenterAlignedTopAppBar(
-                title = { Text(stringResource(R.string.new_note_task)) },
+                title = { Text(if (state.isNewNote) "Nueva Nota/Tarea" else "Editar Nota/Tarea") },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.Rounded.ArrowBack, contentDescription = stringResource(R.string.back))
@@ -76,13 +99,7 @@ fun EditScreen(
         },
         bottomBar = {
             Button(
-                onClick = {
-                    val isTask = date != null && time != null
-                    val dueAt = if (isTask) {
-                        date!!.atTime(time!!).atZone(ZoneId.systemDefault()).toInstant()
-                    } else null
-                    onSaved(title, description, isTask, dueAt)
-                },
+                onClick = { vm.save(onSaved) },
                 modifier = Modifier
                     .padding(16.dp)
                     .fillMaxWidth(),
@@ -107,8 +124,8 @@ fun EditScreen(
         ) {
             Text(stringResource(R.string.title_), style = MaterialTheme.typography.titleMedium)
             OutlinedTextField(
-                value = title,
-                onValueChange = { title = it },
+                value = state.title,
+                onValueChange = { vm.updateTitle(it) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
@@ -117,8 +134,8 @@ fun EditScreen(
 
             Text(stringResource(R.string.description), style = MaterialTheme.typography.titleMedium)
             OutlinedTextField(
-                value = description,
-                onValueChange = { description = it },
+                value = state.description,
+                onValueChange = { vm.updateDescription(it) },
                 minLines = 5,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -131,12 +148,12 @@ fun EditScreen(
                 Column(Modifier.weight(1f)) {
                     Text(stringResource(R.string.date), style = MaterialTheme.typography.titleMedium)
                     OutlinedTextField(
-                        value = date?.format(DateTimeFormatter.ofPattern("dd/MM/yyyy"))
+                        value = state.date?.format(DateTimeFormatter.ofPattern("dd/MM/yyyy"))
                             ?: stringResource(R.string.date_placeholder),
                         onValueChange = {},
                         readOnly = true,
                         trailingIcon = {
-                            IconButton(onClick = { showDatePicker = true }) {
+                            IconButton(onClick = { vm.toggleDatePicker(true) }) {
                                 Icon(
                                     Icons.Rounded.CalendarMonth,
                                     contentDescription = stringResource(R.string.pick_date)
@@ -149,12 +166,12 @@ fun EditScreen(
                 Column(Modifier.weight(1f)) {
                     Text(stringResource(R.string.time), style = MaterialTheme.typography.titleMedium)
                     OutlinedTextField(
-                        value = time?.let { "%02d:%02d".format(it.hour, it.minute) }
+                        value = state.time?.let { "%02d:%02d".format(it.hour, it.minute) }
                             ?: stringResource(R.string.time_placeholder),
                         onValueChange = {},
                         readOnly = true,
                         trailingIcon = {
-                            IconButton(onClick = { showTimePicker = true }) {
+                            IconButton(onClick = { vm.toggleTimePicker(true) }) {
                                 Icon(
                                     Icons.Rounded.AccessTime,
                                     contentDescription = stringResource(R.string.pick_time)
@@ -182,8 +199,8 @@ fun EditScreen(
                     .background(MaterialTheme.colorScheme.surfaceVariant)
                     .padding(8.dp)
             ) {
-                items(attachments, key = { it.uri }) { att ->
-                    AttachmentTile(att) { attachments.remove(att) }
+                items(state.attachments, key = { it.uri }) { att ->
+                    AttachmentTile(att) { vm.removeAttachment(att) }
                 }
             }
 
@@ -198,45 +215,39 @@ fun EditScreen(
         }
     }
 
-    // DatePicker
-    if (showDatePicker) {
-        val state = rememberDatePickerState()
+    if (state.showDatePicker) {
+        val pickerState = rememberDatePickerState()
         DatePickerDialog(
-            onDismissRequest = { showDatePicker = false },
+            onDismissRequest = { vm.toggleDatePicker(false) },
             confirmButton = {
                 TextButton(onClick = {
-                    state.selectedDateMillis?.let { millis ->
-                        date = Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()).toLocalDate()
+                    pickerState.selectedDateMillis?.let { millis ->
+                        vm.updateDate(Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()).toLocalDate())
                     }
-                    showDatePicker = false
+                    vm.toggleDatePicker(false)
                 }) { Text(stringResource(R.string.ok)) }
             },
             dismissButton = {
-                TextButton(onClick = { showDatePicker = false }) { Text(stringResource(R.string.cancel)) }
+                TextButton(onClick = { vm.toggleDatePicker(false) }) { Text(stringResource(R.string.cancel)) }
             }
-        ) { DatePicker(state = state) }
+        ) { DatePicker(state = pickerState) }
     }
 
-    // TimePicker
-    if (showTimePicker) {
+    if (state.showTimePicker) {
         TimePickerDialog(
-            onDismissRequest = { showTimePicker = false },
+            onDismissRequest = { vm.toggleTimePicker(false) },
             onConfirm = { h, m ->
-                time = LocalTime.of(h, m)
-                showTimePicker = false
+                vm.updateTime(LocalTime.of(h, m))
+                vm.toggleTimePicker(false)
             }
         )
     }
 }
 
-/* --------- Mini componentes --------- */
-
 @Composable
 private fun AttachmentTile(att: EditAttachment, onRemove: () -> Unit) {
     val isImage = att.mime.startsWith("image")
     val isVideo = att.mime.startsWith("video")
-    val isAudio = att.mime.startsWith("audio")
-
     Box(
         modifier = Modifier
             .size(96.dp)

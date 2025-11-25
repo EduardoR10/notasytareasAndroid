@@ -3,7 +3,7 @@ package com.example.notas.ui.home
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.notas.data.NotesRepository
+import com.example.notas.data.AppRepository
 import com.example.notas.data.local.entity.NoteEntity
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
@@ -15,7 +15,7 @@ data class HomeUiState(
 )
 
 class HomeViewModel(app: Application) : AndroidViewModel(app) {
-    private val repo = NotesRepository(app)
+    private val repo = AppRepository(app)
 
     private val _state = MutableStateFlow(HomeUiState())
     val state: StateFlow<HomeUiState> = _state

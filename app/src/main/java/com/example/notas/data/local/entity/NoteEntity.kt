@@ -12,5 +12,6 @@ data class NoteEntity(
     val isTask: Boolean,          // true = Tarea, false = Nota
     val createdAt: Instant = Instant.now(),
     val dueAt: Instant? = null,   // solo si es tarea
-    val done: Boolean = false
+    val done: Boolean = false,
+    val attachments: List<String> = emptyList()
 )
